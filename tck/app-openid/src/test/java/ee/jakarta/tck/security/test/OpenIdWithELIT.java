@@ -44,6 +44,10 @@ public class OpenIdWithELIT {
     @ArquillianResource
     private URL base;
 
+    @OperateOnDeployment("openid-server")
+    @ArquillianResource
+    private URL provider;
+
     @Before
     public void init() {
         webClient = new WebClient();
@@ -62,7 +66,7 @@ public class OpenIdWithELIT {
     @Test
     @RunAsClient
     public void testOpenIdConnect() throws IOException {
-        OpenIdTestUtil.testOpenIdConnect(webClient, base);
+        OpenIdTestUtil.testOpenIdConnect(webClient, base, provider);
     }
 
 }

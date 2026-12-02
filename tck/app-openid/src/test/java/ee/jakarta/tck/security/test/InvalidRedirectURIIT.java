@@ -57,6 +57,10 @@ public class InvalidRedirectURIIT {
     @ArquillianResource
     private URL base;
 
+    @OperateOnDeployment("openid-server")
+    @ArquillianResource
+    private URL provider;
+
     @Before
     public void init() {
         webClient = new WebClient();
@@ -85,7 +89,7 @@ public class InvalidRedirectURIIT {
     @RunAsClient
     public void testOpenIdConnect() throws IOException {
         try {
-            webClient.getPage(base + "Secured");
+            webClient.getPage(base + "Secured" + OpenIdTestUtil.providerURI(provider));
             fail("redirect uri is valid");
         } catch (FailingHttpStatusCodeException ex) {
             assertEquals(NOT_FOUND.getStatusCode(), ex.getStatusCode());
