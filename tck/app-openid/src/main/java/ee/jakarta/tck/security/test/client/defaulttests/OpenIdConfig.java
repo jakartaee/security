@@ -25,6 +25,7 @@ import jakarta.enterprise.context.Dependent;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 @Named
 @Dependent
@@ -34,6 +35,13 @@ public class OpenIdConfig {
     public static final String REDIRECT_URI = "redirectURI";
     public static final String CLIENT_ID = "clientId";
     public static final String CLIENT_SECRET = "clientSecret";
+
+    /**
+     * The request parameter with which a test passes the OpenID Provider's URI
+     * to the client, as it gets it from Arquillian for the provider's
+     * deployment, which may run on a server of its own.
+     */
+    public static final String PROVIDER_URI = "providerURI";
 
     private Properties config;
 
@@ -78,11 +86,24 @@ public class OpenIdConfig {
     }
 
     /**
-     * Provider URI computed from the live request's host:port so the test runs
-     * against whatever HTTP listener the GlassFish slot has bound (the dist's
-     * default 8080, the pool's 14849, etc.) without recompiling.
+     * The OpenID Provider's URI: the one a test passed as the
+     * {@value #PROVIDER_URI} request parameter, which the session keeps for
+     * the rest of the authentication, as the provider's redirect back to the
+     * client's callback doesn't carry it. Without one, the provider's
+     * deployment is taken to run on the same server as the client.
      */
     public String getProviderURI() {
+        String providerURI = request.getParameter(PROVIDER_URI);
+        if (providerURI != null) {
+            request.getSession().setAttribute(PROVIDER_URI, providerURI);
+            return providerURI;
+        }
+
+        HttpSession session = request.getSession(false);
+        if (session != null && session.getAttribute(PROVIDER_URI) != null) {
+            return (String) session.getAttribute(PROVIDER_URI);
+        }
+
         return "http://" + request.getServerName() + ":" + request.getServerPort()
                 + "/openid-server/webresources/oidc-provider-demo";
     }

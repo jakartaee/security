@@ -198,26 +198,19 @@
 
         <!-- GlassFish + arquillian-glassfish-server-pool wiring (used by glassfish-ci-managed) -->
         <glassfish.version>9.0.0-SNAPSHOT</glassfish.version>
-        <glassfish.arquillian.version>2.2.2-SNAPSHOT</glassfish.arquillian.version>
+        <!--
+            full, or embedded: GlassFish Embedded from the command line, which runs each test
+            archive in a JVM of its own, as -Dglassfish.edition=embedded selects.
+        -->
+        <glassfish.edition>full</glassfish.edition>
+        <glassfish.arquillian.version>2.2.3</glassfish.arquillian.version>
         <security.api.update>false</security.api.update>
         <soteria.update>false</soteria.update>
         <soteria.version>5.0.0</soteria.version>
 
-        <!-- GlassFish pool layout -->
-        <gf.pool.size>1</gf.pool.size>
-        <gf.pool.dir>${maven.multiModuleProjectDirectory}/target/pool</gf.pool.dir>
-        <gf.pool.dist>${maven.multiModuleProjectDirectory}/target/dist</gf.pool.dist>
-        <gf.pool.source>${gf.pool.dist}/glassfish9</gf.pool.source>
+        <!-- GlassFish pool ports. -->
         <gf.pool.adminBase>14848</gf.pool.adminBase>
         <gf.pool.portStride>100</gf.pool.portStride>
-        <!--
-			 Source-staging is owned by the parent's antrun below (so it can also import
-             the Mitre cert into cacerts.p12 before the slot clone). GF caches the default
-             SSLContext on first SSL use, so the cert MUST be in the truststore at GF
-             startup; pool-plugin's unpack would happen too late, hence we do it manually.
-        -->
-        <gf.pool.unpack.skip>true</gf.pool.unpack.skip>
-        <gf.pool.restartOnRelease>false</gf.pool.restartOnRelease>
 
         <buildDirectory>${project.basedir}/target</buildDirectory>
 
@@ -270,6 +263,7 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+
     <dependencies>
         <dependency>
             <groupId>jakarta.security.enterprise</groupId>
@@ -411,66 +405,77 @@
                     <artifactId>maven-war-plugin</artifactId>
                     <version>3.5.1</version>
                 </plugin>
+
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-dependency-plugin</artifactId>
                     <version>3.11.0</version>
                 </plugin>
+
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-failsafe-plugin</artifactId>
                     <version>3.5.5</version>
                 </plugin>
+
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-site-plugin</artifactId>
                     <version>3.21.0</version>
                 </plugin>
+
                 <plugin>
                     <groupId>ee.omnifish.arquillian</groupId>
                     <artifactId>glassfish-pool-maven-plugin</artifactId>
                     <version>${glassfish.arquillian.version}</version>
                     <configuration>
-                        <poolDir>${gf.pool.dir}</poolDir>
-                        <poolSource>${gf.pool.source}</poolSource>
-                        <poolSize>${gf.pool.size}</poolSize>
+                        <!--
+                            All modules share one pool, and one staged GlassFish it clones its slots
+                            from, in the root's target. The pool stops once, after the build.
+                        -->
                         <adminPortBase>${gf.pool.adminBase}</adminPortBase>
                         <portStride>${gf.pool.portStride}</portStride>
-                        <stageDir>${gf.pool.dist}</stageDir>
-                        <unpackSkip>${gf.pool.unpack.skip}</unpackSkip>
-                        <distribution>
-                            <groupId>org.glassfish.main.distributions</groupId>
-                            <artifactId>glassfish</artifactId>
-                            <version>${glassfish.version}</version>
-                            <type>zip</type>
-                        </distribution>
+                        
+                        <!-- 
+                            Normally doesn't have to be set, as the pool grows automatically to this, but
+                            for app-openid2 and app-openid3 we need to read the max value back.
+                        -->
+                        <poolSize>${session.request.degreeOfConcurrency}</poolSize>
+                        
+                        <!--
+                            The edition picks the artifact: the full ZIP, or GlassFish Embedded's
+                            JAR, or, when one of the overlays below applies, the ZIP's static shell.
+                        -->
+                        <edition>${glassfish.edition}</edition>
+                        <version>${glassfish.version}</version>
                         <overlays>
                             <overlay>
                                 <groupId>jakarta.security.enterprise</groupId>
                                 <artifactId>jakarta.security.enterprise-api</artifactId>
                                 <version>${security-api.version}</version>
                                 <destFileName>jakarta.security-api.jar</destFileName>
-                                <skip>${security.api.noupdate}</skip>
+                                <apply>${security.api.update}</apply>
                             </overlay>
                             <overlay>
                                 <groupId>org.glassfish.soteria</groupId>
                                 <artifactId>soteria</artifactId>
                                 <version>${soteria.version}</version>
                                 <destFileName>soteria.jar</destFileName>
-                                <skip>${soteria.noupdate}</skip>
+                                <apply>${soteria.update}</apply>
                             </overlay>
                             <overlay>
                                 <groupId>org.glassfish.soteria</groupId>
                                 <artifactId>soteria.spi.bean.decorator.weld</artifactId>
                                 <version>${soteria.version}</version>
                                 <destFileName>soteria.spi.bean.decorator.weld.jar</destFileName>
-                                <skip>${soteria.noupdate}</skip>
+                                <apply>${soteria.update}</apply>
                             </overlay>
                         </overlays>
                     </configuration>
                 </plugin>
             </plugins>
         </pluginManagement>
+
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -584,6 +589,14 @@
 
             <activation>
                 <activeByDefault>true</activeByDefault>
+                <!--
+                    And with -Dglassfish.edition=embedded, which activates glassfish-embedded:
+                    Maven turns off a profile that's only active by default once another one is.
+                -->
+                <property>
+                    <name>glassfish.edition</name>
+                    <value>embedded</value>
+                </property>
             </activation>
 
             <properties>
@@ -618,108 +631,32 @@
 
             <build>
                 <plugins>
-                    <plugin>
-                        <groupId>org.codehaus.mojo</groupId>
-                        <artifactId>build-helper-maven-plugin</artifactId>
-                        <version>3.6.1</version>
-                        <executions>
-                            <execution>
-                                <id>negate-prop</id>
-                                <phase>initialize</phase>
-                                <goals>
-                                    <goal>bsh-property</goal>
-                                </goals>
-                                <configuration>
-                                    <source>
-                                        soteria.noupdate = !${soteria.update};
-                                        security.api.noupdate = !${security.api.update};
-                                    </source>
-                                    <properties>
-                                        <property>soteria.noupdate</property>
-                                        <property>security.api.noupdate</property>
-                                    </properties>
-                                </configuration>
-                            </execution>
-                            <!--
-								 Expose Maven's -TN value (default 1) as a top-level project
-                                 property so antrun's <exec> args can interpolate it; Maven
-                                 only resolves ${session.request.X} bean expressions when
-                                 reading typed Plexus parameters (like this <source> String).
-                            -->
-                            <execution>
-                                <id>expose-degree-of-concurrency</id>
-                                <phase>initialize</phase>
-                                <goals>
-                                    <goal>bsh-property</goal>
-                                </goals>
-                                <configuration>
-                                    <source>
-                                        maven.degreeOfConcurrency = ${session.request.degreeOfConcurrency};
-                                    </source>
-                                    <properties>
-                                        <property>maven.degreeOfConcurrency</property>
-                                    </properties>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-
                     <!--
-						 Resolve the GF dist into the local Maven repo so the antrun below
-                         can extract it. dependency:get's resolver is thread-safe under -T.
+                        As an extension, the plugin forwards the pool layout and slot setup that
+                        up publishes to failsafe, so the test JVMs find the pool, and set up the
+                        slots they grow under -T like the ones up starts.
                     -->
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-dependency-plugin</artifactId>
-                        <executions>
-                            <execution>
-                                <id>resolve-glassfish-dist</id>
-                                <phase>validate</phase>
-                                <goals><goal>get</goal></goals>
-                                <configuration>
-                                    <artifact>org.glassfish.main.distributions:glassfish:${glassfish.version}:zip</artifact>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-
-                    <!--
-						 Stage the source GF before pool:up clones slots: unzip the dist
-                         and import the Mitre cert into cacerts.p12. The cert must be in
-                         the truststore at GF startup since the default SSLContext is
-                         loaded once and never reloads from disk. Inherited because Maven
-                         -T schedules parent and children in parallel; the lock + marker
-                         make the work happen exactly once.
-                    -->
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-antrun-plugin</artifactId>
-                        <version>3.0.0</version>
-                        <executions>
-                            <execution>
-                                <id>prepare-source-glassfish</id>
-                                <phase>validate</phase>
-                                <goals><goal>run</goal></goals>
-                                <configuration>
-                                    <target>
-                                        <exec executable="bash" failonerror="true">
-                                            <arg value="-c"/>
-                                            <arg value="set -e; mkdir -p '${gf.pool.dist}'; LOCK='${gf.pool.dist}/.staging.lock.d'; MARKER='${gf.pool.dist}/.staging.done'; while ! mkdir &quot;$LOCK&quot; 2&gt;/dev/null; do sleep 0.2; done; trap 'rmdir &quot;$LOCK&quot;' EXIT; if [ -f &quot;$MARKER&quot; ]; then exit 0; fi; ZIP='${settings.localRepository}/org/glassfish/main/distributions/glassfish/${glassfish.version}/glassfish-${glassfish.version}.zip'; cd '${gf.pool.dist}'; unzip -q -o &quot;$ZIP&quot;; K='${gf.pool.source}/glassfish/domains/domain1/config/cacerts.${trustStore.suffix}'; C='${maven.multiModuleProjectDirectory}/app-openid2/tomcat.cert'; keytool -importcert -keystore &quot;$K&quot; -storepass changeit -alias tomcat -file &quot;$C&quot; -noprompt -trustcacerts; touch &quot;$MARKER&quot;"/>
-                                        </exec>
-                                    </target>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
-
                     <plugin>
                         <groupId>ee.omnifish.arquillian</groupId>
                         <artifactId>glassfish-pool-maven-plugin</artifactId>
+                        <version>${glassfish.arquillian.version}</version>
+                        <extensions>true</extensions>
                         <configuration>
                             <suspend>${glassfish.suspend}</suspend>
                             <systemProperties>
                                 javax.net.ssl.trustStorePassword=${trustStore.password}
                             </systemProperties>
+                            <!--
+                                GlassFish must trust the certificate of the OpenID provider, Mitre on
+                                Tomcat. Staging imports it into the source's truststore before any
+                                slot is cloned from it, so the slots have it from their first start.
+                            -->
+                            <trustedCerts>
+                                <trustedCert>
+                                    <alias>tomcat</alias>
+                                    <file>${gf.pool.rootDirectory}/app-openid2/tomcat.cert</file>
+                                </trustedCert>
+                            </trustedCerts>
                         </configuration>
                         <executions>
                             <execution>
@@ -735,7 +672,8 @@
                          under the coordinates security-signaturetest declares. Aggregator
                          goal: bind once at the root. security-signaturetest is the last
                          reactor module, so the artifact is in the local repo by the time
-                         its dep resolution runs.
+                         its dep resolution runs. ${gf.pool.source} is the install pool-up
+                         staged and published, earlier in this phase.
                     -->
                     <plugin>
                         <artifactId>maven-install-plugin</artifactId>
@@ -764,15 +702,51 @@
                         <artifactId>maven-failsafe-plugin</artifactId>
                         <configuration>
                             <systemPropertyVariables>
-                                <gf.pool.dir>${gf.pool.dir}</gf.pool.dir>
-                                <gf.pool.source>${gf.pool.source}</gf.pool.source>
-                                <gf.pool.adminBase>${gf.pool.adminBase}</gf.pool.adminBase>
-                                <gf.pool.portStride>${gf.pool.portStride}</gf.pool.portStride>
-                                <gf.pool.restartOnRelease>${gf.pool.restartOnRelease}</gf.pool.restartOnRelease>
                                 <javax.net.ssl.trustStore>${trustStore.path}</javax.net.ssl.trustStore>
                                 <javax.net.ssl.trustStorePassword>${trustStore.password}</javax.net.ssl.trustStorePassword>
                             </systemPropertyVariables>
                         </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
+        <!--
+            GlassFish Embedded from the command line, with -Dglassfish.edition=embedded, on top of
+            glassfish-ci-managed: each test archive runs in a JVM of its own, on the ports of the
+            slot its test JVM leases. The slots have no domain, and the Embedded JAR has no
+            modules directory.
+        -->
+        <profile>
+            <id>glassfish-embedded</id>
+
+            <activation>
+                <property>
+                    <name>glassfish.edition</name>
+                    <value>embedded</value>
+                </property>
+            </activation>
+
+            <properties>
+                <!-- The pool's copy of the truststore its children get, with the Tomcat certificate. -->
+                <trustStore.path>${gf.pool.dir}/embedded-cacerts.${trustStore.suffix}</trustStore.path>
+            </properties>
+
+            <build>
+                <plugins>
+                    <!--
+                        There's no API jar to install from the Embedded JAR, so the signature test
+                        takes the one a build with the full edition installed.
+                    -->
+                    <plugin>
+                        <artifactId>maven-install-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>install-vendor-api</id>
+                                <inherited>false</inherited>
+                                <phase>none</phase>
+                            </execution>
+                        </executions>
                     </plugin>
                 </plugins>
             </build>

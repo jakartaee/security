@@ -129,14 +129,14 @@
                                 </replace>
                                 <!--
 									 Register the openid-client Callback URL for every slot the
-                                     pool may grow to (= ${maven.degreeOfConcurrency}, ie -TN).
+                                     pool may grow to (= ${gf.pool.size}, ie -TN).
                                      Mitre rejects redirect_uris not pre-registered, and the
                                      openid-client may land on any leased slot. Slot N's HTTP
                                      port = adminBase + (N-1)*portStride + 1.
                                 -->
                                 <exec executable="bash" failonerror="true">
                                     <arg value="-c"/>
-                                    <arg value="set -e; F='${tomcat.dir}/webapps/openid-connect-server-webapp/WEB-INF/classes/db/hsql/clients.sql'; awk -v base=${gf.pool.adminBase} -v stride=${gf.pool.portStride} -v slots=${maven.degreeOfConcurrency} -v marker=&quot;'http://localhost/'&quot; 'index($0, marker) { for (i=1; i&lt;=slots; i++) { port = base + (i-1)*stride + 1; printf &quot;\t(%cclient%c, %chttp://localhost:%d/openid-client/Callback%c),\n&quot;, 39, 39, 39, port, 39 } next } { print }' &quot;$F&quot; &gt; &quot;${F}.new&quot; &amp;&amp; mv &quot;${F}.new&quot; &quot;$F&quot;"/>
+                                    <arg value="set -e; F='${tomcat.dir}/webapps/openid-connect-server-webapp/WEB-INF/classes/db/hsql/clients.sql'; awk -v base=${gf.pool.adminBase} -v stride=${gf.pool.portStride} -v slots=${gf.pool.size} -v marker=&quot;'http://localhost/'&quot; 'index($0, marker) { for (i=1; i&lt;=slots; i++) { port = base + (i-1)*stride + 1; printf &quot;\t(%cclient%c, %chttp://localhost:%d/openid-client/Callback%c),\n&quot;, 39, 39, 39, port, 39 } next } { print }' &quot;$F&quot; &gt; &quot;${F}.new&quot; &amp;&amp; mv &quot;${F}.new&quot; &quot;$F&quot;"/>
                                 </exec>
                                 
                                 <copy file="server.xml" todir="${tomcat.dir}/conf" verbose="true" overwrite="true" force="true" />

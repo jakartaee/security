@@ -17,10 +17,13 @@
 package ee.jakarta.tck.security.test;
 
 import static jakarta.ws.rs.core.Response.Status.OK;
+import static ee.jakarta.tck.security.test.client.defaulttests.OpenIdConfig.PROVIDER_URI;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
 
 import java.io.IOException;
 import java.net.URL;
+import java.net.URLEncoder;
 
 import org.jboss.shrinkwrap.api.ShrinkWrap;
 import org.jboss.shrinkwrap.api.asset.StringAsset;
@@ -91,14 +94,24 @@ public class OpenIdTestUtil {
         return war;
     }
 
-    public static void testOpenIdConnect(WebClient webClient, URL base) throws IOException {
+    /**
+     * The query that passes the client the OpenID Provider's URI, in the
+     * provider's deployment at {@code provider}, which may run on a server
+     * other than the client's.
+     */
+    public static String providerURI(URL provider) {
+        String providerURI = provider + "webresources/oidc-provider-demo";
+        return "?" + PROVIDER_URI + "=" + URLEncoder.encode(providerURI, UTF_8);
+    }
+
+    public static void testOpenIdConnect(WebClient webClient, URL base, URL provider) throws IOException {
         // Unsecure page should be accessible for an unauthenticated user
         TextPage unsecuredPage = webClient.getPage(base + "Unsecured");
         assertEquals(OK.getStatusCode(), unsecuredPage.getWebResponse().getStatusCode());
         assertEquals("This is an unsecured web page", unsecuredPage.getContent().trim());
 
         // Access to secured web page authenticates the user and instructs to redirect to the callback URL
-        TextPage securedPage = webClient.getPage(base + "Secured");
+        TextPage securedPage = webClient.getPage(base + "Secured" + providerURI(provider));
         assertEquals(OK.getStatusCode(), securedPage.getWebResponse().getStatusCode());
         assertEquals(String.format("%sCallback", base.getPath()), securedPage.getUrl().getPath());
 
