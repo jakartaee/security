@@ -202,8 +202,8 @@
             full, or embedded: GlassFish Embedded from the command line, which runs each test
             archive in a JVM of its own, as -Dglassfish.edition=embedded selects.
         -->
-        <glassfish.edition>full</glassfish.edition>
-        <glassfish.arquillian.version>2.2.3</glassfish.arquillian.version>
+        <glassfish.edition></glassfish.edition>
+        <glassfish.arquillian.version>2.2.4</glassfish.arquillian.version>
         <security.api.update>false</security.api.update>
         <soteria.update>false</soteria.update>
         <soteria.version>5.0.0</soteria.version>
@@ -430,6 +430,16 @@
                     <version>${glassfish.arquillian.version}</version>
                     <configuration>
                         <!--
+                            The edition picks the artifact: the full ZIP, or GlassFish Embedded's
+                            JAR, or, when one of the overlays below applies, the ZIP's static shell.
+                        -->
+                        <version>${glassfish.version}</version>
+                        <edition>${glassfish.edition}</edition>
+                        <distribution>
+                            <url>${glassfish.url}</url>
+                        </distribution>
+                    
+                        <!--
                             All modules share one pool, and one staged GlassFish it clones its slots
                             from, in the root's target. The pool stops once, after the build.
                         -->
@@ -442,12 +452,6 @@
                         -->
                         <poolSize>${session.request.degreeOfConcurrency}</poolSize>
                         
-                        <!--
-                            The edition picks the artifact: the full ZIP, or GlassFish Embedded's
-                            JAR, or, when one of the overlays below applies, the ZIP's static shell.
-                        -->
-                        <edition>${glassfish.edition}</edition>
-                        <version>${glassfish.version}</version>
                         <overlays>
                             <overlay>
                                 <groupId>jakarta.security.enterprise</groupId>
